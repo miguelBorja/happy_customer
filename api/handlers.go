@@ -710,6 +710,8 @@ GUIDELINES:
 		initialPrompt = "Hello! How can I assist you with your car search or questions about the Costa Rican automotive market today?"
 	}
 
+	systemPrompt += "\n\nCURRENCY FORMATTING: All numeric prices returned by database tools are in USD. Always format USD amounts with \"$\" (e.g. \"$21,400\" or \"$21,400 USD\"). NEVER place the Costa Rican colón symbol \"₡\" before a USD amount; use \"₡\" only for actual colones (CRC) amounts."
+
 	if len(cars) > 0 {
 		systemPrompt += negotiationSystemGuidelines(body.Language)
 	}
@@ -757,7 +759,7 @@ GUIDELINES:
 			"type": "function",
 			"function": map[string]interface{}{
 				"name":        "query_car_market_stats",
-				"description": "Query aggregated market stats (average price, min/max price, average mileage, total listings, sold count) from the Costa Rican cars database for a brand/model/year.",
+				"description": "Query aggregated market stats (average price in USD, min/max price in USD, average mileage, total listings, sold count) from the Costa Rican cars database for a brand/model/year. Format prices with '$' (never '₡').",
 				"parameters": map[string]interface{}{
 					"type": "object",
 					"properties": map[string]interface{}{

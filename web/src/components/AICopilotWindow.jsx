@@ -7,6 +7,7 @@ import { useChatHistory } from '../hooks/useChatHistory';
 import { getDynamicSuggestions } from '../utils/aiSuggestions';
 import { getWhatsAppPhone, buildCustomWhatsAppLink } from '../utils/phone';
 import { trackEvent } from '../utils/analytics';
+import { renderMarkdown } from '../utils/aiMarkdown';
 import {
   SparkleClusterIcon,
   SparkleIcon,
@@ -98,73 +99,6 @@ function WhatsAppDraftCard({ draft, primaryCar, t }) {
       </div>
     </div>
   );
-}
-
-function renderMarkdown(text) {
-  if (!text) return '';
-  
-  // HTML Escape
-  let html = text
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
-    
-  // Headings
-  html = html
-    .replace(/^### (.+)$/gm, '<h4>$1</h4>')
-    .replace(/^## (.+)$/gm, '<h3>$1</h3>')
-    .replace(/^# (.+)$/gm, '<h2>$1</h2>');
-    
-  // Bold: **text**
-  html = html.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
-  
-  // Italics: *text* or _text_
-  html = html.replace(/\*(.+?)\*/g, '<em>$1</em>');
-  html = html.replace(/_(.+?)_/g, '<em>$1</em>');
-
-  // Group bullet lists (* or - followed by space)
-  const lines = html.split('\n');
-  let inList = false;
-  const processedLines = [];
-  
-  for (let line of lines) {
-    const trimmed = line.trim();
-    const bulletMatch = trimmed.match(/^[*-]\s+(.+)$/);
-    
-    if (bulletMatch) {
-      if (!inList) {
-        processedLines.push('<ul>');
-        inList = true;
-      }
-      processedLines.push(`<li>${bulletMatch[1]}</li>`);
-    } else {
-      if (inList) {
-        processedLines.push('</ul>');
-        inList = false;
-      }
-      processedLines.push(line);
-    }
-  }
-  if (inList) {
-    processedLines.push('</ul>');
-  }
-  
-  html = processedLines.join('\n');
-  
-  // Add newlines/breaks safely
-  html = html
-    .replace(/\n\n/g, '<br/><br/>')
-    .replace(/\n/g, '<br/>');
-    
-  // Clean up breaks around lists
-  html = html
-    .replace(/<\/ul><br\/>/g, '</ul>')
-    .replace(/<\/li><br\/>/g, '</li>')
-    .replace(/<ul><br\/>/g, '<ul>')
-    .replace(/<br\/><ul>/g, '<ul>')
-    .replace(/<br\/><br\/><ul>/g, '<ul>');
-
-  return html;
 }
 
 function AssistantMessageContent({ content, primaryCar, t }) {
