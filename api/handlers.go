@@ -372,6 +372,25 @@ func (s *Server) HandleCarsByURLs(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+const (
+	defaultOpenRouterModel           = "~deepseek/deepseek-flash-latest"
+	defaultOpenRouterReasoningEffort = "low"
+)
+
+var openRouterChatURL = "https://openrouter.ai/api/v1/chat/completions"
+
+func openRouterConfig() (model, reasoningEffort string) {
+	model = strings.TrimSpace(os.Getenv("OPENROUTER_MODEL"))
+	if model == "" {
+		model = defaultOpenRouterModel
+	}
+	reasoningEffort = strings.TrimSpace(os.Getenv("OPENROUTER_REASONING_EFFORT"))
+	if reasoningEffort == "" {
+		reasoningEffort = defaultOpenRouterReasoningEffort
+	}
+	return model, reasoningEffort
+}
+
 type OpenRouterToolCall struct {
 	ID       string `json:"id"`
 	Type     string `json:"type"`
@@ -382,10 +401,11 @@ type OpenRouterToolCall struct {
 }
 
 type OpenRouterMessage struct {
-	Role       string               `json:"role"`
-	Content    string               `json:"content,omitempty"`
-	ToolCalls  []OpenRouterToolCall `json:"tool_calls,omitempty"`
-	ToolCallID string               `json:"tool_call_id,omitempty"`
+	Role             string               `json:"role"`
+	Content          string               `json:"content,omitempty"`
+	ToolCalls        []OpenRouterToolCall `json:"tool_calls,omitempty"`
+	ToolCallID       string               `json:"tool_call_id,omitempty"`
+	ReasoningDetails json.RawMessage      `json:"reasoning_details,omitempty"`
 }
 
 type OpenRouterResponse struct {
@@ -820,14 +840,16 @@ GUIDELINES:
 	client := &http.Client{Timeout: 60 * time.Second}
 
 	// 1. First call to evaluate if tool calls are requested
+	model, reasoningEffort := openRouterConfig()
 	firstReqBodyMap := map[string]interface{}{
-		"model":    "google/gemini-2.5-flash",
-		"messages": promptMessages,
-		"tools":    tools,
+		"model":     model,
+		"messages":  promptMessages,
+		"tools":     tools,
+		"reasoning": map[string]interface{}{"effort": reasoningEffort},
 	}
 
 	firstReqBytes, _ := json.Marshal(firstReqBodyMap)
-	req, err := http.NewRequest("POST", "https://openrouter.ai/api/v1/chat/completions", bytes.NewReader(firstReqBytes))
+	req, err := http.NewRequest("POST", openRouterChatURL, bytes.NewReader(firstReqBytes))
 	if err != nil {
 		log.Printf("[API ERROR] Failed to create AI request: %v", err)
 		respondError(w, http.StatusInternalServerError, "Failed to create AI request")
@@ -991,12 +1013,13 @@ GUIDELINES:
 
 		// Stream the final answer after tool execution
 		secondReqBodyMap := map[string]interface{}{
-			"model":    "google/gemini-2.5-flash",
-			"messages": promptMessages,
-			"stream":   true,
+			"model":     model,
+			"messages":  promptMessages,
+			"stream":    true,
+			"reasoning": map[string]interface{}{"effort": reasoningEffort},
 		}
 		secondReqBytes, _ := json.Marshal(secondReqBodyMap)
-		secondReq, err := http.NewRequest("POST", "https://openrouter.ai/api/v1/chat/completions", bytes.NewReader(secondReqBytes))
+		secondReq, err := http.NewRequest("POST", openRouterChatURL, bytes.NewReader(secondReqBytes))
 		if err != nil {
 			log.Printf("[API ERROR] Failed to create streaming request: %v", err)
 			respondError(w, http.StatusInternalServerError, "Failed to create streaming request")
@@ -1014,6 +1037,13 @@ GUIDELINES:
 			return
 		}
 		defer secondResp.Body.Close()
+
+		if secondResp.StatusCode != http.StatusOK {
+			errBody, _ := io.ReadAll(secondResp.Body)
+			log.Printf("[API ERROR] Streamed OpenRouter returned %d: %s", secondResp.StatusCode, string(errBody))
+			respondError(w, secondResp.StatusCode, fmt.Sprintf("AI API error: %d", secondResp.StatusCode))
+			return
+		}
 
 		w.Header().Set("Content-Type", "text/event-stream")
 		w.Header().Set("Cache-Control", "no-cache")
